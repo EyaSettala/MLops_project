@@ -1,0 +1,33 @@
+name: ML Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Exécuter le pipeline (prepare, train, evaluate)
+        run: python main.py --all
+
+      - name: Sauvegarder le modèle entraîné
+        uses: actions/upload-artifact@v4
+        with:
+          name: classifier
+          path: classifier.joblib
