@@ -17,7 +17,9 @@ def main():
     parser.add_argument("--model", default="classifier.joblib", help="Fichier modèle")
     parser.add_argument("--prepare", action="store_true", help="Préparer les données")
     parser.add_argument("--train", action="store_true", help="Entraîner et sauvegarder")
-    parser.add_argument("--evaluate", action="store_true", help="Évaluer le modèle sauvegardé")
+    parser.add_argument(
+        "--evaluate", action="store_true", help="Évaluer le modèle sauvegardé"
+    )
     parser.add_argument("--all", action="store_true", help="Exécuter tout le pipeline")
     args = parser.parse_args()
 
