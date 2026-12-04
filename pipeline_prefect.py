@@ -165,6 +165,33 @@ def clean_artifacts() -> None:
                 shutil.rmtree(path, ignore_errors=True)
 
 
+@task(name="launch-api")
+def launch_api() -> None:
+    """Lance l'API FastAPI avec uvicorn (Ctrl+C pour l'arrêter)."""
+    logger = get_run_logger()
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Modèle introuvable : {MODEL_PATH}. Lance d'abord --flow train."
+        )
+    logger.info("API disponible sur http://127.0.0.1:8000/docs")
+    try:
+        subprocess.run(  # nosec B603
+            [
+                str(PYTHON_BIN),
+                "-m",
+                "uvicorn",
+                "app:app",
+                "--host",
+                "0.0.0.0",  # nosec B104
+                "--port",
+                "8000",
+            ],
+            check=False,
+        )
+    except KeyboardInterrupt:
+        logger.info("API arrêtée par l'utilisateur.")
+
+
 # --------------------------------------------------------------------------
 # Flows
 # --------------------------------------------------------------------------
@@ -221,6 +248,11 @@ def flow_all() -> None:
     evaluate_model()
 
 
+@flow(name="api", log_prints=True)
+def flow_api() -> None:
+    launch_api()
+
+
 FLOWS = {
     "install": flow_install,
     "code": flow_code,
@@ -228,6 +260,7 @@ FLOWS = {
     "train": flow_train,
     "entrainement": flow_train,  # alias utilisé dans l'énoncé
     "evaluate": flow_evaluate,
+    "api": flow_api,
     "clean": flow_clean,
     "all": flow_all,
 }

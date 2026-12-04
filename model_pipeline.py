@@ -67,3 +67,32 @@ def load_model(path="classifier.joblib"):
     model = joblib.load(path)
     print(f"Modèle chargé : {path}")
     return model
+
+
+FEATURE_COLUMNS = [
+    "CreditScore",
+    "Gender",
+    "Age",
+    "Tenure",
+    "Balance",
+    "NumOfProducts",
+    "HasCrCard",
+    "IsActiveMember",
+    "EstimatedSalary",
+]
+GENDER_MAP = {"Female": 0, "Male": 1}  # ordre alphabétique de LabelEncoder
+
+
+def predict(model, features: dict) -> int:
+    """Prédit le churn (0 = reste, 1 = part) pour un client.
+
+    Applique le même prétraitement que prepare_data() : encodage de Gender
+    (LabelEncoder : Female=0, Male=1) et mêmes colonnes dans le même ordre.
+    Geography est ignorée (supprimée à l'entraînement).
+    """
+    df = pd.DataFrame([features])
+    if df["Gender"].iloc[0] not in GENDER_MAP:
+        raise ValueError("Gender doit être 'Male' ou 'Female'.")
+    df["Gender"] = df["Gender"].map(GENDER_MAP)
+    df = df[FEATURE_COLUMNS]
+    return int(model.predict(df)[0])
