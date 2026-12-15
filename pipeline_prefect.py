@@ -8,9 +8,12 @@ Lancement :
 """
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 from prefect import flow, get_run_logger, task
@@ -22,6 +25,13 @@ MODEL_PIPELINE_PY = Path("model_pipeline.py")
 PIPELINE_PY = Path("pipeline_prefect.py")
 TEST_FILE = Path("tests") / "test_model_pipeline.py"
 MODEL_PATH = Path("classifier.joblib")
+
+# Docker : exportez DOCKER_USER et DOCKER_IMAGE avant de lancer le flow cd
+DOCKER_USER = os.getenv("DOCKER_USER", "")
+DOCKER_IMAGE = os.getenv("DOCKER_IMAGE", "prenom_nom_classe_mlops")
+DOCKER_TAG = os.getenv("DOCKER_TAG", "latest")
+CONTAINER_NAME = "churn-api"
+APP_PORT = os.getenv("APP_PORT", "8000")
 
 # Les étapes qualité / sécurité ne ciblent que nos 3 fichiers
 # (sinon le venv serait scanné : très long et hors sujet).
@@ -193,6 +203,72 @@ def launch_api() -> None:
 
 
 # --------------------------------------------------------------------------
+# Atelier 6 : Docker (build, run, test, push)
+# --------------------------------------------------------------------------
+def _image_ref() -> str:
+    """Nom complet de l'image : utilisateur/image:tag."""
+    name = f"{DOCKER_IMAGE}:{DOCKER_TAG}"
+    return f"{DOCKER_USER}/{name}" if DOCKER_USER else name
+
+
+@task(name="docker-build")
+def docker_build() -> None:
+    """Construit l'image Docker (le modèle doit déjà être entraîné)."""
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError("classifier.joblib absent : lancez --flow train")
+    _run(["docker", "build", "-t", _image_ref(), "."])
+    _run(["docker", "images", _image_ref()])
+
+
+@task(name="docker-run")
+def docker_run() -> None:
+    """Lance le conteneur en arrière-plan (remplace l'ancien s'il existe)."""
+    _run(["docker", "rm", "-f", CONTAINER_NAME], allow_failure=True)
+    _run(
+        [
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            CONTAINER_NAME,
+            "-p",
+            f"{APP_PORT}:8000",
+            _image_ref(),
+        ]
+    )
+
+
+@task(name="docker-test")
+def docker_test() -> None:
+    """Appelle /health jusqu'à ce que l'API du conteneur réponde."""
+    logger = get_run_logger()
+    url = f"http://127.0.0.1:{APP_PORT}/health"
+    for _ in range(20):
+        try:
+            with urllib.request.urlopen(url, timeout=3) as resp:  # nosec B310
+                body = resp.read().decode()
+            logger.info("API OK : %s", body)
+            return
+        except OSError:
+            time.sleep(2)
+    raise RuntimeError(f"L'API ne répond pas sur {url}")
+
+
+@task(name="docker-push")
+def docker_push() -> None:
+    """Pousse l'image sur Docker Hub (docker login requis au préalable)."""
+    if not DOCKER_USER:
+        raise RuntimeError("Définissez DOCKER_USER (export DOCKER_USER=...)")
+    _run(["docker", "push", _image_ref()])
+
+
+@task(name="docker-stop")
+def docker_stop() -> None:
+    """Arrête et supprime le conteneur."""
+    _run(["docker", "rm", "-f", CONTAINER_NAME], allow_failure=True)
+
+
+# --------------------------------------------------------------------------
 # Flows
 # --------------------------------------------------------------------------
 @flow(name="install", log_prints=True)
@@ -253,6 +329,36 @@ def flow_api() -> None:
     launch_api()
 
 
+@flow(name="docker-build", log_prints=True)
+def flow_docker_build() -> None:
+    docker_build()
+
+
+@flow(name="docker-run", log_prints=True)
+def flow_docker_run() -> None:
+    docker_run()
+    docker_test()
+
+
+@flow(name="docker-push", log_prints=True)
+def flow_docker_push() -> None:
+    docker_push()
+
+
+@flow(name="docker-stop", log_prints=True)
+def flow_docker_stop() -> None:
+    docker_stop()
+
+
+@flow(name="cd", log_prints=True)
+def flow_cd() -> None:
+    """Livraison continue : build, run, test de l'API puis push."""
+    docker_build()
+    docker_run()
+    docker_test()
+    docker_push()
+
+
 FLOWS = {
     "install": flow_install,
     "code": flow_code,
@@ -263,6 +369,11 @@ FLOWS = {
     "api": flow_api,
     "clean": flow_clean,
     "all": flow_all,
+    "docker-build": flow_docker_build,
+    "docker-run": flow_docker_run,
+    "docker-push": flow_docker_push,
+    "docker-stop": flow_docker_stop,
+    "cd": flow_cd,
 }
 
 

@@ -4,3 +4,4 @@ __pycache__/
 .ipynb_checkpoints/
 classifier.joblib
 .pytest_cache/
+classifier.joblib

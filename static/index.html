@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prédiction du churn</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#f3f4f6;margin:0;padding:24px;color:#111}
+  .card{max-width:560px;margin:auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 2px 10px #0001}
+  h1{font-size:1.4rem;margin-top:0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  label{font-size:.85rem;color:#444;display:flex;flex-direction:column;gap:4px}
+  input,select{padding:8px;border:1px solid #ccc;border-radius:6px;font-size:1rem}
+  button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:8px;background:#c8102e;color:#fff;font-size:1rem;cursor:pointer}
+  button:hover{background:#a00d25}
+  #result{margin-top:16px;padding:14px;border-radius:8px;display:none}
+  .ok{background:#e6f7ec;color:#14532d}.risk{background:#fde8e8;color:#7f1d1d}
+  .bar{height:10px;background:#0002;border-radius:5px;margin-top:8px;overflow:hidden}
+  .bar>div{height:100%;background:currentColor}
+  small{color:#666}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Prédiction du départ client (churn)</h1>
+  <form id="f" class="grid">
+    <label>Score de crédit<input name="CreditScore" type="number" value="619" min="300" max="900" required></label>
+    <label>Genre<select name="Gender"><option value="Female">Femme</option><option value="Male">Homme</option></select></label>
+    <label>Âge<input name="Age" type="number" value="42" min="18" max="100" required></label>
+    <label>Ancienneté (années)<input name="Tenure" type="number" value="2" min="0" max="10" required></label>
+    <label>Solde<input name="Balance" type="number" step="0.01" value="0" min="0" required></label>
+    <label>Nb de produits<input name="NumOfProducts" type="number" value="1" min="1" max="4" required></label>
+    <label>Carte de crédit<select name="HasCrCard"><option value="1">Oui</option><option value="0">Non</option></select></label>
+    <label>Membre actif<select name="IsActiveMember"><option value="1">Oui</option><option value="0">Non</option></select></label>
+    <label style="grid-column:span 2">Salaire estimé<input name="EstimatedSalary" type="number" step="0.01" value="101348.88" min="0" required></label>
+    <button type="submit" style="grid-column:span 2">Prédire</button>
+  </form>
+  <div id="result"></div>
+  <p><small>API : <a href="/docs">Swagger /docs</a> · <a href="/health">/health</a></small></p>
+</div>
+<script>
+const NUM = ["CreditScore","Age","Tenure","Balance","NumOfProducts","HasCrCard","IsActiveMember","EstimatedSalary"];
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  NUM.forEach(k => data[k] = Number(data[k]));
+  const box = document.getElementById("result");
+  try {
+    const r = await fetch("/predict", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
+    if (!r.ok) throw new Error("Erreur API " + r.status);
+    const j = await r.json();
+    const pct = (j.churn_probability * 100).toFixed(1);
+    box.className = j.prediction ? "risk" : "ok";
+    box.innerHTML = "<b>" + j.label + "</b><br>Probabilité de départ : " + pct + " %<div class='bar'><div style='width:" + pct + "%'></div></div>";
+  } catch (err) {
+    box.className = "risk";
+    box.textContent = err.message;
+  }
+  box.style.display = "block";
+});
+</script>
+</body>
+</html>
